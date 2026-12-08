@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rave</string>
+    <string name="splash_subtitle">Watch Party yuklanmoqda…</string>
+    <string name="offline_title">Internet aloqasi uzildi</string>
+    <string name="offline_subtitle">Wi-Fi yoki mobil internetni tekshirib qayta urinib ko‘ring.</string>
+    <string name="retry_button">Qayta urinish</string>
+    <string name="press_back_again_to_exit">Chiqish uchun yana bir marta bosing</string>
+    <string name="mic_permission_denied">Ovozli chat uchun mikrofon ruxsati kerak</string>
+    <string name="external_app_missing">Ushbu havolani ochadigan ilova topilmadi</string>
+</resources>

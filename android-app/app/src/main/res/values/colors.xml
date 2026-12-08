@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rave_bg">#0B0D11</color>
+    <color name="rave_surface">#12151C</color>
+    <color name="rave_accent">#E5484D</color>
+    <color name="rave_text_primary">#F3F4F6</color>
+    <color name="rave_text_muted">#9CA3AF</color>
+</resources>

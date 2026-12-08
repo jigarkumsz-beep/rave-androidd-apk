@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RaveWatchParty" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/rave_accent</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">@color/rave_bg</item>
+        <item name="android:navigationBarColor">@color/rave_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

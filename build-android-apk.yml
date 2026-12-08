@@ -1,0 +1,138 @@
+name: Build Rave Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Rave doimiy HTTPS server manzili"
+        required: true
+        default: "https://rave-watch-party-808795011609.asia-southeast1.run.app"
+      apk_version:
+        description: "APK versiyasi (masalan: 1.0.0)"
+        required: true
+        default: "1.0.0"
+      version_code:
+        description: "Raqamli versiya kodi (har yangilanishda oshiring)"
+        required: true
+        default: "1"
+      package_name:
+        description: "Android paket nomi"
+        required: true
+        default: "app.raveuzb.watchparty"
+      publish_to_telegram:
+        description: "Tayyor APK ni Telegram kanalga avtomatik yuborish (Secrets sozlangan bo'lsa)"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "android-app/**"
+      - ".github/workflows/build-android-apk.yml"
+
+jobs:
+  build-apk:
+    name: Native WebView APK Yig'ish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Prepare APK Signing Keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p android-app/signing
+          KEYSTORE_FILE="$GITHUB_WORKSPACE/android-app/signing/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using permanent release keystore from GitHub Secrets."
+          else
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias rave-release \
+              -storepass ravepass123 \
+              -keypass ravepass123 \
+              -dname "CN=Rave Watch Party, OU=Mobile, O=RaveUZB, C=UZ"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=ravepass123" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=rave-release" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=ravepass123" >> "$GITHUB_ENV"
+            echo "Generated self-signed release keystore for instant APK install."
+          fi
+
+      - name: Build Signed Native Android APK
+        working-directory: android-app
+        env:
+          SERVER_URL: ${{ inputs.server_url || 'https://rave-watch-party-808795011609.asia-southeast1.run.app' }}
+          APK_VERSION: ${{ inputs.apk_version || '1.0.0' }}
+          VERSION_CODE: ${{ inputs.version_code || '1' }}
+          PACKAGE_NAME: ${{ inputs.package_name || 'app.raveuzb.watchparty' }}
+        run: |
+          gradle assembleRelease \
+            -PraveServerUrl="$SERVER_URL" \
+            -PraveAppVersion="$APK_VERSION" \
+            -PraveVersionCode="$VERSION_CODE" \
+            -PravePackageName="$PACKAGE_NAME" \
+            --no-daemon
+
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          OUT_DIR="$GITHUB_WORKSPACE/apk-output"
+          mkdir -p "$OUT_DIR"
+          APK_NAME="Rave-WatchParty-v${APK_VERSION}.apk"
+          cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+          echo "APK_FILE=$OUT_DIR/$APK_NAME" >> "$GITHUB_ENV"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          echo "APK_VERSION_RESOLVED=$APK_VERSION" >> "$GITHUB_ENV"
+          ls -lh "$OUT_DIR/$APK_NAME"
+
+      - name: Upload Ready-to-Install APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rave-WatchParty-APK-v${{ env.APK_VERSION_RESOLVED }}
+          path: ${{ env.APK_FILE }}
+          retention-days: 90
+
+      - name: Publish APK to Telegram Channel (Optional)
+        if: ${{ inputs.publish_to_telegram == true && secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHANNEL_ID != '' }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        run: |
+          CAPTION="🎬 Rave — Watch Party Android ilovasi (v${APK_VERSION_RESOLVED}) tayyor!
+
+          ✅ Chrome manzil satrisiz to'liq ekranli haqiqiy ilova
+          🎙 Jonli ovozli chat (mikrofon) va sinxron kino tomoshasi
+          📲 Yuklab olib telefoningizga o'rnating!"
+          curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${CHANNEL_ID}" \
+            -F "document=@${APK_FILE}" \
+            -F "caption=${CAPTION}"
