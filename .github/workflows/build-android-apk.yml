@@ -1,18 +1,19 @@
+
 name: Build Rave Android APK
 
 on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "Rave doimiy HTTPS server manzili"
+        description: "Rave HTTPS server manzili"
         required: true
         default: "https://rave-watch-party-808795011609.asia-southeast1.run.app"
       apk_version:
-        description: "APK versiyasi (masalan: 1.0.0)"
+        description: "APK versiyasi"
         required: true
         default: "1.0.0"
       version_code:
-        description: "Raqamli versiya kodi (har yangilanishda oshiring)"
+        description: "Raqamli versiya kodi"
         required: true
         default: "1"
       package_name:
@@ -20,9 +21,10 @@ on:
         required: true
         default: "app.raveuzb.watchparty"
       publish_to_telegram:
-        description: "Tayyor APK ni Telegram kanalga avtomatik yuborish (Secrets sozlangan bo'lsa)"
+        description: "Telegram kanalga yuborish"
         type: boolean
         default: false
+
   push:
     branches:
       - main
@@ -55,7 +57,6 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Prepare APK Signing Keystore
-        id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -64,13 +65,14 @@ jobs:
         run: |
           mkdir -p android-app/signing
           KEYSTORE_FILE="$GITHUB_WORKSPACE/android-app/signing/release.jks"
+
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
             echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Using permanent release keystore from GitHub Secrets."
+            echo "Using permanent release keystore."
           else
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
@@ -82,11 +84,12 @@ jobs:
               -storepass ravepass123 \
               -keypass ravepass123 \
               -dname "CN=Rave Watch Party, OU=Mobile, O=RaveUZB, C=UZ"
+
             echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=ravepass123" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=rave-release" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=ravepass123" >> "$GITHUB_ENV"
-            echo "Generated self-signed release keystore for instant APK install."
+            echo "Generated temporary release keystore."
           fi
 
       - name: Build Signed Native Android APK
@@ -106,33 +109,41 @@ jobs:
 
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           OUT_DIR="$GITHUB_WORKSPACE/apk-output"
+
           mkdir -p "$OUT_DIR"
+
           APK_NAME="Rave-WatchParty-v${APK_VERSION}.apk"
+
           cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+
           echo "APK_FILE=$OUT_DIR/$APK_NAME" >> "$GITHUB_ENV"
           echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
           echo "APK_VERSION_RESOLVED=$APK_VERSION" >> "$GITHUB_ENV"
+
           ls -lh "$OUT_DIR/$APK_NAME"
 
       - name: Upload Ready-to-Install APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Rave-WatchParty-APK-v${{ env.APK_VERSION_RESOLVED }}
+          name: Rave-WatchParty-APK-v${{ inputs.apk_version || '1.0.0' }}
           path: ${{ env.APK_FILE }}
           retention-days: 90
 
-      - name: Publish APK to Telegram Channel (Optional)
+      - name: Publish APK to Telegram Channel
         if: ${{ inputs.publish_to_telegram == true }}
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
         run: |
-          CAPTION="🎬 Rave — Watch Party Android ilovasi (v${APK_VERSION_RESOLVED}) tayyor!
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHANNEL_ID" ]; then
+            echo "Telegram Secrets sozlanmagan. APK yuborilmadi."
+            exit 0
+          fi
 
-          ✅ Chrome manzil satrisiz to'liq ekranli haqiqiy ilova
-          🎙 Jonli ovozli chat (mikrofon) va sinxron kino tomoshasi
-          📲 Yuklab olib telefoningizga o'rnating!"
-          curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+          CAPTION="Rave Watch Party Android ilovasi v${APK_VERSION_RESOLVED} tayyor!"
+
+          curl -fsS -X POST \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
             -F "chat_id=${CHANNEL_ID}" \
             -F "document=@${APK_FILE}" \
             -F "caption=${CAPTION}"
